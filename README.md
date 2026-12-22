@@ -1,5 +1,7 @@
 # WebLarek. Плохой сервер
 
+Репозиторий: https://github.com/haaayla/bad-server
+
 Стартер спринта 18. Для запуска нужен Docker с Compose.
 
 ## Запуск

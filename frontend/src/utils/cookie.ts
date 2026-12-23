@@ -17,6 +17,7 @@ export function setCookie(
 ) {
     props = {
         path: '/',
+        secure: window.location.protocol === 'https:',
         ...props,
     }
 
@@ -32,8 +33,11 @@ export function setCookie(
     value = encodeURIComponent(value)
     let updatedCookie = name + '=' + value
     for (const propName in props) {
-        updatedCookie += '; ' + propName
         const propValue = props[propName]
+        if (propValue === false) {
+            continue
+        }
+        updatedCookie += '; ' + propName
         if (propValue !== true) {
             updatedCookie += '=' + propValue
         }

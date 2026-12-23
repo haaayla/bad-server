@@ -1,10 +1,13 @@
 import { NextFunction, Request, Response } from 'express'
-import { FilterQuery, Error as MongooseError, Types } from 'mongoose'
+import { Error as MongooseError, PipelineStage, Types } from 'mongoose'
 import BadRequestError from '../errors/bad-request-error'
 import NotFoundError from '../errors/not-found-error'
 import Order, { IOrder } from '../models/order'
 import Product, { IProduct } from '../models/product'
 import User from '../models/user'
+import escapeRegExp from '../utils/escapeRegExp'
+import { OrderFilters } from '../utils/filters'
+import sanitizeComment from '../utils/sanitizeComment'
 
 // eslint-disable-next-line max-len
 // GET /orders?page=2&limit=5&sort=totalAmount&order=desc&orderDateFrom=2024-07-01&orderDateTo=2024-08-01&status=delivering&totalAmountFrom=100&totalAmountTo=1000&search=%2B1
@@ -28,15 +31,10 @@ export const getOrders = async (
             search,
         } = req.query
 
-        const filters: FilterQuery<Partial<IOrder>> = {}
+        const filters: OrderFilters = {}
 
         if (status) {
-            if (typeof status === 'object') {
-                Object.assign(filters, status)
-            }
-            if (typeof status === 'string') {
-                filters.status = status
-            }
+            filters.status = status as string
         }
 
         if (totalAmountFrom) {
@@ -67,7 +65,7 @@ export const getOrders = async (
             }
         }
 
-        const aggregatePipeline: any[] = [
+        const aggregatePipeline: PipelineStage[] = [
             { $match: filters },
             {
                 $lookup: {
@@ -85,15 +83,24 @@ export const getOrders = async (
                     as: 'customer',
                 },
             },
+            {
+                $project: {
+                    'customer.password': 0,
+                    'customer.tokens': 0,
+                    'customer.roles': 0,
+                },
+            },
             { $unwind: '$customer' },
             { $unwind: '$products' },
         ]
 
         if (search) {
-            const searchRegex = new RegExp(search as string, 'i')
+            const searchRegex = new RegExp(escapeRegExp(search as string), 'i')
             const searchNumber = Number(search)
 
-            const searchConditions: any[] = [{ 'products.title': searchRegex }]
+            const searchConditions: Record<string, unknown>[] = [
+                { 'products.title': searchRegex },
+            ]
 
             if (!Number.isNaN(searchNumber)) {
                 searchConditions.push({ orderNumber: searchNumber })
@@ -108,7 +115,7 @@ export const getOrders = async (
             filters.$or = searchConditions
         }
 
-        const sort: { [key: string]: any } = {}
+        const sort: Record<string, 1 | -1> = {}
 
         if (sortField && sortOrder) {
             sort[sortField as string] = sortOrder === 'desc' ? -1 : 1
@@ -127,6 +134,10 @@ export const getOrders = async (
                     products: { $push: '$products' },
                     customer: { $first: '$customer' },
                     createdAt: { $first: '$createdAt' },
+                    // Поля для окна заказа в админке
+                    comment: { $first: '$comment' },
+                    payment: { $first: '$payment' },
+                    deliveryAddress: { $first: '$deliveryAddress' },
                 },
             }
         )
@@ -184,8 +195,7 @@ export const getOrdersCurrentUser = async (
         let orders = user.orders as unknown as IOrder[]
 
         if (search) {
-            // если не экранировать то получаем Invalid regular expression: /+1/i: Nothing to repeat
-            const searchRegex = new RegExp(search as string, 'i')
+            const searchRegex = new RegExp(escapeRegExp(search as string), 'i')
             const searchNumber = Number(search)
             const products = await Product.find({ title: searchRegex })
             const productIds = products.map((product) => product._id)
@@ -231,7 +241,7 @@ export const getOrderByNumber = async (
 ) => {
     try {
         const order = await Order.findOne({
-            orderNumber: req.params.orderNumber,
+            orderNumber: Number(req.params.orderNumber),
         })
             .populate(['customer', 'products'])
             .orFail(
@@ -257,7 +267,7 @@ export const getOrderCurrentUserByNumber = async (
     const userId = res.locals.user._id
     try {
         const order = await Order.findOne({
-            orderNumber: req.params.orderNumber,
+            orderNumber: Number(req.params.orderNumber),
         })
             .populate(['customer', 'products'])
             .orFail(
@@ -315,7 +325,7 @@ export const createOrder = async (
             payment,
             phone,
             email,
-            comment,
+            comment: sanitizeComment(comment ?? ''),
             customer: userId,
             deliveryAddress: address,
         })
@@ -340,9 +350,9 @@ export const updateOrder = async (
     try {
         const { status } = req.body
         const updatedOrder = await Order.findOneAndUpdate(
-            { orderNumber: req.params.orderNumber },
+            { orderNumber: Number(req.params.orderNumber) },
             { status },
-            { new: true, runValidators: true }
+            { returnDocument: 'after', runValidators: true }
         )
             .orFail(
                 () =>

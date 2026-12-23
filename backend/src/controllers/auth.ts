@@ -2,13 +2,11 @@ import crypto from 'crypto'
 import { NextFunction, Request, Response } from 'express'
 import { constants } from 'http2'
 import jwt, { JwtPayload } from 'jsonwebtoken'
-import { Error as MongooseError } from 'mongoose'
 import { REFRESH_TOKEN } from '../config'
-import BadRequestError from '../errors/bad-request-error'
-import ConflictError from '../errors/conflict-error'
 import NotFoundError from '../errors/not-found-error'
 import UnauthorizedError from '../errors/unauthorized-error'
 import User from '../models/user'
+import toUserSaveError from '../utils/toUserSaveError'
 
 // POST /auth/login
 const login = async (req: Request, res: Response, next: NextFunction) => {
@@ -52,15 +50,7 @@ const register = async (req: Request, res: Response, next: NextFunction) => {
             accessToken,
         })
     } catch (error) {
-        if (error instanceof MongooseError.ValidationError) {
-            return next(new BadRequestError(error.message))
-        }
-        if (error instanceof Error && error.message.includes('E11000')) {
-            return next(
-                new ConflictError('Пользователь с таким email уже существует')
-            )
-        }
-        return next(error)
+        return next(toUserSaveError(error))
     }
 }
 
@@ -97,10 +87,15 @@ const deleteRefreshTokenInUser = async (
         throw new UnauthorizedError('Не валидный токен')
     }
 
-    const decodedRefreshTkn = jwt.verify(
-        rfTkn,
-        REFRESH_TOKEN.secret
-    ) as JwtPayload
+    let decodedRefreshTkn: JwtPayload
+    try {
+        decodedRefreshTkn = jwt.verify(
+            rfTkn,
+            REFRESH_TOKEN.secret
+        ) as JwtPayload
+    } catch {
+        throw new UnauthorizedError('Не валидный токен')
+    }
     const user = await User.findOne({
         _id: decodedRefreshTkn._id,
     }).orFail(() => new UnauthorizedError('Пользователь не найден в базе'))
@@ -110,7 +105,15 @@ const deleteRefreshTokenInUser = async (
         .update(rfTkn)
         .digest('hex')
 
-    user.tokens = user.tokens.filter((tokenObj) => tokenObj.token !== rTknHash)
+    const otherTokens = user.tokens.filter(
+        (tokenObj) => tokenObj.token !== rTknHash
+    )
+
+    if (otherTokens.length === user.tokens.length) {
+        throw new UnauthorizedError('Не валидный токен')
+    }
+
+    user.tokens = otherTokens
 
     await user.save()
 
@@ -165,15 +168,13 @@ const refreshAccessToken = async (
 }
 
 const getCurrentUserRoles = async (
-    req: Request,
+    _req: Request,
     res: Response,
     next: NextFunction
 ) => {
     const userId = res.locals.user._id
     try {
-        await User.findById(userId, req.body, {
-            new: true,
-        }).orFail(
+        await User.findById(userId).orFail(
             () =>
                 new NotFoundError(
                     'Пользователь по заданному id отсутствует в базе'
@@ -193,7 +194,8 @@ const updateCurrentUser = async (
     const userId = res.locals.user._id
     try {
         const updatedUser = await User.findByIdAndUpdate(userId, req.body, {
-            new: true,
+            returnDocument: 'after',
+            runValidators: true,
         }).orFail(
             () =>
                 new NotFoundError(
@@ -202,7 +204,7 @@ const updateCurrentUser = async (
         )
         res.status(200).json(updatedUser)
     } catch (error) {
-        next(error)
+        return next(toUserSaveError(error))
     }
 }
 

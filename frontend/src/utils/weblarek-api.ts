@@ -30,9 +30,12 @@ export type ApiListResponse<Type> = {
     items: Type[]
 }
 
+const CSRF_PROTECTED_GET = ['/auth/token', '/auth/logout']
+
 class Api {
     private readonly baseUrl: string
     protected options: RequestInit
+    private refreshRequest: Promise<UserResponseToken> | null = null
 
     constructor(baseUrl: string, options: RequestInit = {}) {
         this.baseUrl = baseUrl
@@ -57,7 +60,7 @@ class Api {
         try {
             const res = await fetch(`${this.baseUrl}${endpoint}`, {
                 ...this.options,
-                ...options,
+                ...(await this.withCsrfToken(endpoint, options)),
             })
             return await this.handleResponse<T>(res)
         } catch (error) {
@@ -65,11 +68,37 @@ class Api {
         }
     }
 
-    private refreshToken = () => {
-        return this.request<UserResponseToken>('/auth/token', {
-            method: 'GET',
+    private async withCsrfToken(
+        endpoint: string,
+        options: RequestInit
+    ): Promise<RequestInit> {
+        const isReading = (options.method ?? 'GET') === 'GET'
+        if (isReading && !CSRF_PROTECTED_GET.includes(endpoint)) {
+            return options
+        }
+
+        const response = await fetch(`${this.baseUrl}/auth/csrf-token`, {
             credentials: 'include',
         })
+        const { csrfToken } = await this.handleResponse<{ csrfToken: string }>(
+            response
+        )
+
+        return {
+            ...options,
+            credentials: 'include',
+            headers: { ...options.headers, 'X-CSRF-Token': csrfToken },
+        }
+    }
+
+    private refreshToken = () => {
+        this.refreshRequest ??= this.request<UserResponseToken>('/auth/token', {
+            method: 'GET',
+            credentials: 'include',
+        }).finally(() => {
+            this.refreshRequest = null
+        })
+        return this.refreshRequest
     }
 
     protected requestWithRefresh = async <T>(
@@ -79,6 +108,9 @@ class Api {
         try {
             return await this.request<T>(endpoint, options)
         } catch (error) {
+            if ((error as { statusCode?: number }).statusCode !== 401) {
+                return Promise.reject(error)
+            }
             const refreshData = await this.refreshToken()
             if (!refreshData.success) {
                 return Promise.reject(refreshData)
@@ -299,7 +331,6 @@ export class WebLarekAPI extends Api implements IWebLarekAPI {
     }
 
     createProduct = (data: Omit<IProduct, '_id'>) => {
-        console.log(data)
         return this.requestWithRefresh<IProduct>('/product', {
             method: 'POST',
             body: JSON.stringify(data),

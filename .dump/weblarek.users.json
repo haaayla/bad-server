@@ -4,7 +4,7 @@
   },
   "name": "Admin",
   "email": "admin@mail.ru",
-  "password": "5f4dcc3b5aa765d61d8327deb882cf99",
+  "password": "$2a$10$Z/ECkyask1yQ6WcMDqE2iu7cT12crSqdpgq6Kt0ieRO3NFAuIpdg6",
   "roles": [
     "admin"
   ],
@@ -34,7 +34,7 @@
   },
   "name": "First Customer",
   "email": "user1@mail.ru",
-  "password": "7c6a180b36896a0a8c02787eeafb0e4c",
+  "password": "$2a$10$3S.1FBFtwA90MFiq/GjSceaIy4eHATd7DLy0Kf/bVr9MOHmiv0N2e",
   "roles": [
     "customer"
   ],

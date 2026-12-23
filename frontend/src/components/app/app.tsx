@@ -47,7 +47,7 @@ import AdminCustomerDetail from '../admin/admin-customer-detail'
 import ProfileOrderDetail from '../profile/profile-order-detail'
 
 const App = () => (
-    <BrowserRouter>
+    <BrowserRouter useTransitions={false}>
         <ProviderComponent>
             <div className={styles.app}>
                 <RouteComponent />

@@ -35,7 +35,7 @@ export function OrderAddress() {
             address: orderPersistData.address,
             payment: PaymentType.Online,
         })
-    }, [orderPersistData])
+    }, [orderPersistData, setValuesForm])
 
     const nextStep = () => {
         setInfo(values)
@@ -50,7 +50,7 @@ export function OrderAddress() {
     }
 
     return (
-        <Form formRef={formRef}>
+        <Form formRef={formRef} handleFormSubmit={(e) => e.preventDefault()}>
             <div className={styles.order__field}>
                 <div className={styles.order__buttons}>
                     <Radio

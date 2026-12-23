@@ -1,6 +1,6 @@
 import { unlink } from 'fs'
 import mongoose, { Document } from 'mongoose'
-import { join } from 'path'
+import { basename, join } from 'path'
 
 export interface IFile {
     fileName: string
@@ -14,6 +14,14 @@ export interface IProduct extends Document {
     description: string
     price: number
 }
+
+const imageFilePath = (fileName: string) =>
+    join(
+        __dirname,
+        '../public',
+        process.env.UPLOAD_PATH ?? '',
+        basename(fileName)
+    )
 
 const cardsSchema = new mongoose.Schema<IProduct>(
     {
@@ -54,18 +62,15 @@ cardsSchema.pre('findOneAndUpdate', async function deleteOldImage() {
     const updateImage = this.getUpdate().$set?.image
     const docToUpdate = await this.model.findOne(this.getQuery())
     if (updateImage && docToUpdate) {
-        unlink(
-            join(__dirname, `../public/${docToUpdate.image.fileName}`),
-            (err) => console.log(err)
+        unlink(imageFilePath(docToUpdate.image.fileName), (err) =>
+            console.log(err)
         )
     }
 })
 
 // Можно лучше: удалять файл с изображением после удаление сущности
 cardsSchema.post('findOneAndDelete', async (doc: IProduct) => {
-    unlink(join(__dirname, `../public/${doc.image.fileName}`), (err) =>
-        console.log(err)
-    )
+    unlink(imageFilePath(doc.image.fileName), (err) => console.log(err))
 })
 
 export default mongoose.model<IProduct>('product', cardsSchema)

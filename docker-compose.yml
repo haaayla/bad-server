@@ -1,5 +1,12 @@
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   frontend:
+    logging: *logging
     build:
       context: frontend
     env_file:
@@ -8,6 +15,7 @@ services:
       - frontend:/app/frontend/dist
 
   mongo:
+    logging: *logging
     image: mongo:8
     restart: always
     environment:
@@ -26,6 +34,7 @@ services:
       - internal
 
   backend:
+    logging: *logging
     restart: always
     build:
       context: backend
@@ -42,6 +51,7 @@ services:
       - mongo
 
   server:
+    logging: *logging
     build:
       context: nginx
     ports:

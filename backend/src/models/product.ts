@@ -1,5 +1,5 @@
 import { unlink } from 'fs'
-import mongoose, { Document } from 'mongoose'
+import mongoose, { Document, UpdateQuery } from 'mongoose'
 import { basename, join } from 'path'
 
 export interface IFile {
@@ -58,8 +58,8 @@ cardsSchema.index({ title: 'text' })
 
 // Можно лучше: удалять старое изображением перед обновлением сущности
 cardsSchema.pre('findOneAndUpdate', async function deleteOldImage() {
-    // @ts-ignore
-    const updateImage = this.getUpdate().$set?.image
+    const update = this.getUpdate() as UpdateQuery<IProduct> | null
+    const updateImage = update?.$set?.image
     const docToUpdate = await this.model.findOne(this.getQuery())
     if (updateImage && docToUpdate) {
         unlink(imageFilePath(docToUpdate.image.fileName), (err) =>

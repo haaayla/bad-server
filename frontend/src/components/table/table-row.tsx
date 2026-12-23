@@ -1,13 +1,17 @@
 import clsx from 'clsx'
-import { Column, DataRow } from './helpers/types'
+import { ReactNode } from 'react'
+import { Column } from './helpers/types'
 import styles from './table.module.scss'
 
-interface TableRowProps {
-    rowData: DataRow
-    columnsData: Column[]
+interface TableRowProps<T> {
+    rowData: T
+    columnsData: Column<T>[]
 }
 
-export default function TableRow({ columnsData, rowData }: TableRowProps) {
+export default function TableRow<T extends object>({
+    columnsData,
+    rowData,
+}: TableRowProps<T>) {
     return (
         <div className={styles.table__row}>
             {columnsData.map((column) => {
@@ -22,7 +26,11 @@ export default function TableRow({ columnsData, rowData }: TableRowProps) {
                     >
                         {column.render
                             ? column.render(rowData)
-                            : rowData[column.dataIndex].title}
+                            : (
+                                  rowData[column.dataIndex as keyof T] as {
+                                      title: ReactNode
+                                  }
+                              ).title}
                     </div>
                 )
             })}

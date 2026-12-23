@@ -1,7 +1,5 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import {
     ActionCreatorsMapObject,
-    AsyncThunk,
     bindActionCreators,
     createAsyncThunk as createThunkHook,
 } from '@reduxjs/toolkit'
@@ -29,17 +27,15 @@ export const useActionCreators = <Actions extends ActionCreatorsMapObject>(
     const dispatch = useDispatch()
 
     return useMemo(
-        () => bindActionCreators(actions, dispatch),
+        () => bindActionCreators(actions, dispatch) as BoundActions<Actions>,
         [actions, dispatch]
     )
 }
 
 export type BoundActions<Actions extends ActionCreatorsMapObject> = {
-    [key in keyof Actions]: Actions[key] extends AsyncThunk<any, any, any>
-        ? BoundAsyncThunk<Actions[key]>
+    [key in keyof Actions]: Actions[key] extends (
+        ...args: infer Args
+    ) => (...thunkArgs: never[]) => infer Result
+        ? (...args: Args) => Result
         : Actions[key]
 }
-
-export type BoundAsyncThunk<Thunk extends AsyncThunk<any, any, any>> = (
-    ...args: Parameters<Thunk>
-) => ReturnType<ReturnType<Thunk>>
